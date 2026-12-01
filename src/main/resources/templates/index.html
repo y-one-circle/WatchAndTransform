@@ -21,6 +21,19 @@
 <img id="loading" src="/images/sample.gif" alt="loading">
 
 <div>
+  <label for="setting">保存済み設定</label><br>
+  <select id="settingSelect" disabled onchange="applySettingToForm(this.value)">
+    <option value="">-- 設定を選択 --</option>
+  </select>
+</div>
+
+
+<div>
+  <label>Setting Name   ※100文字以内</label><br>
+  <input id="settingName" size="80" placeholder="Setting Nameは未入力でもWXの実行ができます">
+</div>
+
+<div>
   <label>endfileFolderPath</label><br>
   <input id="endfileFolderPath" size="80">
 </div>
@@ -51,72 +64,18 @@
 </label>
 
 <br>
-<button onclick="saveConfig()">パス情報を記憶する</button>
+<button id="saveButton" disabled onclick="saveSettingInfo()">パス情報を記憶する</button>
 <button onclick="execute()">実行</button>
 <br>
-<br>
-<br>
-<br>
-<label>DB</label>
-<br>
-<div>
-  <label>Setting Name</label><br>
-  <input id="db-settingName" size="80">
-</div>
-<div>
-  <label>Endfile Folder Path</label><br>
-  <input id="db-endfileFolderPath" size="80">
-</div>
-<div>
-  <label>Txt Folder Path</label><br>
-  <input id="db-txtFolderPath" size="80">
-</div>
-<div>
-  <label>Temp Folder Path</label><br>
-  <input id="db-tempFolderPath" size="80">
-</div>
-<div>
-  <label>Return Code</label><br>
-  <input id="db-returnCode">
-</div>
-<label>
-  <input type="radio" name="db-suffixMode" value="0" checked>
-    SuffixMode=0 　編集後のtxtにSuffixを付けて出力
-</label>
-<br>
-<label>
-  <input type="radio" name="db-suffixMode" value="1" >
-    SuffixMode=1 　編集後のtxtからSuffixを取って出力
-</label>
-
-<button onclick="fetchSettingInfo()">設定を読み込み</button>
-<br>
-<button onclick="saveSettingInfo()">設定を書き込み</button>
 
 
 <script>
-//起動時：設定ファイルから値を読み込んで入力欄に反映
-window.onload = async function () {
-  try {
-    const res = await fetch("/api/wx/config");
-    if (!res.ok) {
-      const err =await res.json();
-      throw new Error(err.message);
-    }
+//起動時：DBから設定情報を読み込んでプルダウンに追加
+window.onload = fetchSettingInfo;
 
-    const config = await res.json();
-
-    document.getElementById("endfileFolderPath").value = config.endfileFolderPath || "";
-    document.getElementById("txtFolderPath").value = config.txtFolderPath || "";
-    document.getElementById("tempFolderPath").value = config.tempFolderPath || "";
-    document.getElementById("returnCode").value = config.returnCode || "";
-
-  } catch (err) {
-    alert(err.message);
-  }
-};
-
+//////////////////////////////////////////////////////////////////////////
 //実行ボタン
+//////////////////////////////////////////////////////////////////////////
 async function execute() {
   document.getElementById("loading").style.display = "block";
 
@@ -150,46 +109,107 @@ async function execute() {
   }
 }
 
-//記憶するボタン：現在の入力値を properties に保存
-async function saveConfig() {
-  const body = {
-    endfileFolderPath: document.getElementById("endfileFolderPath").value,
-    txtFolderPath: document.getElementById("txtFolderPath").value,
-    tempFolderPath: document.getElementById("tempFolderPath").value,
-    returnCode: document.getElementById("returnCode").value
-  };
 
+//////////////////////////////////////////////////////////////////////////
+//DBから一覧を取る関数
+//////////////////////////////////////////////////////////////////////////
+async function fetchSettingInfo() {
+
+  //プルダウン＋DB登録ボタン操作不可
+  setControlsDisabled(true);
   try {
-    const res = await fetch("/api/wx/config", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body)
-    });
-
-    if (res.ok) {
-      alert("設定を記憶しました");
-    } else {
-      alert("設定の保存に失敗しました");
+    const res = await fetch("/api/wx/settings");
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.message);
     }
-  } catch (e) {
-    alert("設定の保存に失敗しました");
+    //https://innovative.jp/archives/1552　を参照
+      const settings = await res.json();
+      const select = document.getElementById("settingSelect");
+      //最初の1optionだけ残して残りのoptionは削除する
+      select.options.length = 1;
+      for(const setting of settings)  {
+        const newOption = document.createElement("option");
+
+        newOption.value = setting.id;          // 内部値
+        newOption.textContent = setting.settingName; // 表示文字
+        select.appendChild(newOption);
+      }
+  } catch(err) {
+    alert(err.message);
+  } finally {
+    //プルダウン＋DB登録ボタン操作可
+    setControlsDisabled(false);
   }
 }
 
-//DBから一覧を取るボタン
-async function fetchSettingInfo() {
-  const res = await fetch("/api/wx/settings");
+
+//////////////////////////////////////////////////////////////////////////
+//ユーザーが選んだ選択肢の情報をテキストフォームに入力する関数
+//////////////////////////////////////////////////////////////////////////
+async function applySettingToForm(id) {
+
+  //プルダウン＋DB登録ボタン操作不可
+  setControlsDisabled(true);
+
+  //-- 設定を選択 --を選択すると入力フォームがデフォルト（空）になる
+  if (id === "") {
+    document.getElementById("settingName").value = "";
+    document.getElementById("endfileFolderPath").value = "";
+    document.getElementById("txtFolderPath").value = "";
+    document.getElementById("tempFolderPath").value = "";
+    document.getElementById("returnCode").value = ""; 
+    document.querySelector('input[name="suffixmode"][value="0"]').checked = true;
+
+  //プルダウン＋DB登録ボタン操作可
+  setControlsDisabled(false);
+    return;
+  }
+
+  try {
+    const res = await fetch("/api/wx/settings/" + id,{
+      method: "GET",
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.message);
+    }
+      const setting = await res.json();
+      document.getElementById("settingName").value = setting.settingName || "";
+      document.getElementById("endfileFolderPath").value = setting.endfileFolderPath || "";
+      document.getElementById("txtFolderPath").value = setting.txtFolderPath || "";
+      document.getElementById("tempFolderPath").value = setting.tempFolderPath || "";
+      document.getElementById("returnCode").value = setting.returnCode || ""; 
+      if (setting.suffixMode) {
+        document.querySelector('input[name="suffixmode"][value="1"]').checked = true;
+      } else {
+        document.querySelector('input[name="suffixmode"][value="0"]').checked = true;
+      }
+
+  } catch(err) {
+    alert(err.message);
+  } finally {
+  //プルダウン＋DB登録ボタン操作可
+  setControlsDisabled(false);
+  }
 }
 
-//DBに登録するボタン  
+
+//////////////////////////////////////////////////////////////////////////
+//DBに登録する関数
+//////////////////////////////////////////////////////////////////////////
 async function saveSettingInfo() {
+
+  //プルダウン＋DB登録ボタン操作不可
+  setControlsDisabled(true);
+
 const body = {
-  settingName: document.getElementById("db-settingName").value,
-  endfileFolderPath: document.getElementById("db-endfileFolderPath").value,
-  txtFolderPath: document.getElementById("db-txtFolderPath").value,
-  tempFolderPath: document.getElementById("db-tempFolderPath").value,
-  returnCode: document.getElementById("db-returnCode").value,
-  suffixmode: document.querySelector('input[name="db-suffixMode"]:checked').value=== "1"
+  settingName: document.getElementById("settingName").value,
+  endfileFolderPath: document.getElementById("endfileFolderPath").value,
+  txtFolderPath: document.getElementById("txtFolderPath").value,
+  tempFolderPath: document.getElementById("tempFolderPath").value,
+  returnCode: document.getElementById("returnCode").value,
+  suffixMode: document.querySelector('input[name="suffixmode"]:checked').value=== "1"
 };
 
   try {
@@ -201,12 +221,30 @@ const body = {
 
     if (res.ok) {
       alert("DBに設定を保存しました");
+      await fetchSettingInfo()
     } else {
-      alert("DBへの設定の保存に失敗しました");
+      const message = await res.json();
+      alert(message.message);
     }
   } catch(e) {
     alert("DBへの設定の保存に失敗しました");    
+  } finally {
+    //プルダウン＋DB登録ボタン操作可
+    setControlsDisabled(false);
   }
+}
+
+
+//////////////////////////////////////////////////////////////////////////
+//プルダウンとDB登録ボタンの有効無効を切り替える関数
+//////////////////////////////////////////////////////////////////////////
+function setControlsDisabled(disabled) {
+  //プルダウン
+  const select = document.getElementById("settingSelect")
+  select.disabled = disabled;
+  //DB登録ボタン
+  const saveButton = document.getElementById("saveButton");
+  saveButton.disabled = disabled;
 }
 
 </script>

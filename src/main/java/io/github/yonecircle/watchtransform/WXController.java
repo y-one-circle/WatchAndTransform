@@ -2,16 +2,21 @@ package io.github.yonecircle.watchtransform;
 
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Properties;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseBody;
 
+import io.github.yonecircle.watchtransform.dto.SettingDetailResponse;
+import io.github.yonecircle.watchtransform.dto.SettingResponse;
 import io.github.yonecircle.watchtransform.dto.SettingSaveRequest;
 import io.github.yonecircle.watchtransform.dto.StatusResponse;
 import io.github.yonecircle.watchtransform.dto.WXExecuteRequest;
@@ -27,18 +32,24 @@ public class WXController {
     private final ConfigService configService;
     private final StatusHolder statusHolder;
     private final WXExecuteRequestValidator wxExecuteRequestValidator;
+    private final SettingSaveRequestValidator settingSaveRequestValidator;
     private final SettingInfoRepository repository;
 
     ////////////////////////////////////////////////////////////////////////////////////
     //Controllerが使うクラスを生成する
     //return:無し
     ////////////////////////////////////////////////////////////////////////////////////
-    public WXController(ServiceProcess serviceProcess, ConfigService configService, StatusHolder statusHolder, 
-                        WXExecuteRequestValidator wxExecuteRequestValidator, SettingInfoRepository repository) {
+    public WXController(ServiceProcess serviceProcess, 
+                        ConfigService configService, 
+                        StatusHolder statusHolder, 
+                        WXExecuteRequestValidator wxExecuteRequestValidator, 
+                        SettingSaveRequestValidator settingSaveRequestValidator, 
+                        SettingInfoRepository repository) {
         this.serviceProcess = serviceProcess;
         this.configService = configService;
         this.statusHolder = statusHolder;
         this.wxExecuteRequestValidator = wxExecuteRequestValidator;
+        this.settingSaveRequestValidator = settingSaveRequestValidator;
         this.repository = repository;                    
     }
 
@@ -116,6 +127,7 @@ public class WXController {
     //プロパティファイルの内容を読み込みDTOとして返す
     //return:WXExecuteRequest
     //Notes:index画面が表示されるとJavaScriptが発火し、このメソッドを叩く
+    //★★不要になった★★
     ////////////////////////////////////////////////////////////////////////////////////
     @GetMapping("/api/wx/config")
     @ResponseBody
@@ -135,6 +147,7 @@ public class WXController {
     //configにPostでアクセスされたら、Path情報をPropertyファイルに保存する
     //return:無し
     //Notes:dtoを受け取ってPropertyとして保存する
+    //★★不要になった★★
     ////////////////////////////////////////////////////////////////////////////////////
     @PostMapping("/api/wx/config")
     @ResponseBody
@@ -159,18 +172,47 @@ public class WXController {
     }
 
     ////////////////////////////////////////////////////////////////////////////////////
-    //settingsにGetでアクセスされたら、DB情報を出力する（仮）
+    //settingsにGetでアクセスされたら、IDと設定名の一覧を持ってくる
     //return:
     ////////////////////////////////////////////////////////////////////////////////////
     @ResponseBody
     @GetMapping("/api/wx/settings")
-    public String settings() {
+    public List<SettingResponse> settings() {
         List<SettingInfo> settings = repository.findAll();
+        List<SettingResponse> responses = new ArrayList<>();
         for (SettingInfo setting : settings) {
-            System.out.println(setting.getId() + setting.getName());
+            responses.add(new SettingResponse(setting.getId(), setting.getName()));
         }
-        return "DB";
+        return responses;
     }
+
+    ////////////////////////////////////////////////////////////////////////////////////
+    //settingsにID付きでGetでアクセスされたら、DB情報から該当IDの情報を持ってくる（仮）
+    //return:
+    ////////////////////////////////////////////////////////////////////////////////////
+    @ResponseBody
+    @GetMapping("/api/wx/settings/{id}")
+    public ResponseEntity<SettingDetailResponse> getSetting(@PathVariable Long id) {
+
+        Optional<SettingInfo> response = repository.findById(id);
+        if (response.isPresent()) {
+            SettingDetailResponse detailResponse = new SettingDetailResponse();
+            detailResponse.setSettingName(response.get().getName());
+            detailResponse.setEndfileFolderPath(response.get().getEndFilePath());
+            detailResponse.setTxtFolderPath(response.get().getTextPath());
+            detailResponse.setTempFolderPath(response.get().getTempPath());
+            detailResponse.setReturnCode(response.get().getReturnCode());
+            detailResponse.setSuffixMode(response.get().getSuffixMode());
+            //指定したIDが見つかれば200 + DTO
+            return ResponseEntity.ok().body(detailResponse);
+
+        } else {
+            //指定したIDが見つからない場合は404
+            return ResponseEntity.notFound().build();
+        }
+    }
+
+
     ////////////////////////////////////////////////////////////////////////////////////
     //settingsにPostでアクセスされたら、設定情報をDBに保存する
     //return:無し
@@ -179,8 +221,10 @@ public class WXController {
     @PostMapping("/api/wx/settings")
     @ResponseBody
     public void saveSettingInfo(@RequestBody SettingSaveRequest dto) {
+        //設定名とSuffixModeのnullまたは空チェック
+        settingSaveRequestValidator.validateForSave(dto);
+        
         SettingInfo settingInfo = new SettingInfo();
-
         settingInfo.setName(dto.getSettingName());
         settingInfo.setEndFilePath(dto.getEndfileFolderPath());
         settingInfo.setTextPath(dto.getTxtFolderPath());
