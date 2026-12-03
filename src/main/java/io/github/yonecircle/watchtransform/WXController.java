@@ -220,7 +220,7 @@ public class WXController {
     ////////////////////////////////////////////////////////////////////////////////////
     @PostMapping("/api/wx/settings")
     @ResponseBody
-    public void saveSettingInfo(@RequestBody SettingSaveRequest dto) {
+    public ResponseEntity<Long> saveSettingInfo(@RequestBody SettingSaveRequest dto) {
         //設定名とSuffixModeのnullまたは空チェック
         settingSaveRequestValidator.validateForSave(dto);
         
@@ -232,7 +232,9 @@ public class WXController {
         settingInfo.setReturnCode(dto.getReturnCode());
         settingInfo.setSuffixMode(dto.getSuffixMode());
 
-        repository.save(settingInfo);
+        //保存に成功したEntityのidを受け取ってブラウザに返す
+        Long id = repository.save(settingInfo).getId();
+        return ResponseEntity.ok(id);
 
     }
 }

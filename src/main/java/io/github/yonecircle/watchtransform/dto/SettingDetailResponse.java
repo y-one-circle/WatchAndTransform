@@ -2,12 +2,20 @@ package io.github.yonecircle.watchtransform.dto;
 
 public class SettingDetailResponse {
     
+    private Long id;
     private String settingName;
     private String endfileFolderPath;
     private String txtFolderPath;
     private String tempFolderPath;
     private String returnCode;
     private Boolean suffixMode;
+
+    public Long getId() {
+        return  id;
+    } 
+    public void setId() {
+        this.id = id;
+    }
     public String getSettingName() {
         return settingName;
     }

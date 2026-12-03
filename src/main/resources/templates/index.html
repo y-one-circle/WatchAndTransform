@@ -170,7 +170,9 @@ async function applySettingToForm(id) {
     const res = await fetch("/api/wx/settings/" + id,{
       method: "GET",
     });
-    if (!res.ok) {
+    if (res.status == 404) {
+      throw new Error("設定がみつかりません");
+    } else if (!res.ok) {
       const err = await res.json();
       throw new Error(err.message);
     }
@@ -221,7 +223,13 @@ const body = {
 
     if (res.ok) {
       alert("DBに設定を保存しました");
+
       await fetchSettingInfo()
+
+      //保存した選択肢を自動で選ぶようにする
+      const saveRes = await res.json();
+      const select = document.getElementById("settingSelect");
+      select.value = String(saveRes);
     } else {
       const message = await res.json();
       alert(message.message);
