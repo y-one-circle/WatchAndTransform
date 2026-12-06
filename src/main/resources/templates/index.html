@@ -64,8 +64,11 @@
 </label>
 
 <br>
-<button id="saveButton" disabled onclick="saveSettingInfo()">パス情報を記憶する</button>
 <button onclick="execute()">実行</button>
+<br>
+<button id="saveButton" disabled onclick="saveSettingInfo()">パス情報を保存する</button>
+<button id="updateButton" disabled onclick="updateSettingInfo()">パス情報を上書きする</button>
+<button id="deleteButton" disabled onclick="deleteSettingInfo()">パス情報を削除する</button>
 <br>
 
 
@@ -135,8 +138,12 @@ async function fetchSettingInfo() {
         newOption.textContent = setting.settingName; // 表示文字
         select.appendChild(newOption);
       }
+      //成功したらtrueを返す
+      return true;
   } catch(err) {
     alert(err.message);
+    //失敗したらfalseを返す
+    return false;
   } finally {
     //プルダウン＋DB登録ボタン操作可
     setControlsDisabled(false);
@@ -198,7 +205,7 @@ async function applySettingToForm(id) {
 
 
 //////////////////////////////////////////////////////////////////////////
-//DBに登録する関数
+//パス情報をDBに登録する関数
 //////////////////////////////////////////////////////////////////////////
 async function saveSettingInfo() {
 
@@ -242,6 +249,82 @@ const body = {
   }
 }
 
+//////////////////////////////////////////////////////////////////////////
+//パス情報をDBから削除する関数
+//////////////////////////////////////////////////////////////////////////
+async function deleteSettingInfo() {
+
+  //削除確認ダイアログ
+  const confirmResult = window.confirm("本当に削除しますか？");
+  if (!confirmResult) {
+    return;
+  }
+  
+  //プルダウン＋DB登録ボタン操作不可
+  setControlsDisabled(true);
+
+  const select = document.getElementById("settingSelect");
+  const id = select.value;
+
+  try {
+    const res = await fetch("/api/wx/settings/" + id,{
+      method: "DELETE",
+    });
+    if(res.ok) {
+      alert("設定を削除しました");
+      
+      const fetchResult = await fetchSettingInfo()
+      if (!fetchResult) {
+        alert("設定の削除は完了しましたが、設定一覧の取得に失敗しました。画面を再読み込みしてください。");
+        return;
+      }
+
+      //デフォルト選択肢を自動で選ぶようにする
+      select.value = String("");
+      applySettingToForm("");
+
+    } else {
+      alert("設定の削除に失敗しました");
+    }
+    
+  } catch(err) {
+      alert(err.message);
+  } finally {
+  //プルダウン＋DB登録ボタン操作可
+  setControlsDisabled(false);
+  }
+}
+
+//////////////////////////////////////////////////////////////////////////
+//パス情報を更新する関数
+//////////////////////////////////////////////////////////////////////////
+async function updateSettingInfo() {
+
+  //更新確認ダイアログ
+  const confirmResult = window.confirm("本当に更新しますか？");
+  if (!confirmResult) {
+    return;
+  }
+  //プルダウン＋DB登録ボタン操作不可
+  setControlsDisabled(true);
+
+  const select = document.getElementById("settingSelect");
+  const id = select.value;
+
+  try {
+    const res = await fetch("/api/wx/settings/" + id,{
+      method: "PUT",
+    });
+
+
+  } catch(err) {
+
+  } finally {
+  //プルダウン＋DB登録ボタン操作可
+  setControlsDisabled(false);
+  }
+}
+
 
 //////////////////////////////////////////////////////////////////////////
 //プルダウンとDB登録ボタンの有効無効を切り替える関数
@@ -253,6 +336,14 @@ function setControlsDisabled(disabled) {
   //DB登録ボタン
   const saveButton = document.getElementById("saveButton");
   saveButton.disabled = disabled;
+  //削除ボタン
+  const deleteButton = document.getElementById("deleteButton");
+    //処理中または未選択なら削除ボタンは無効
+    if (disabled || select.value === "") {
+      deleteButton.disabled = true;
+    } else {
+      deleteButton.disabled = false;
+    }
 }
 
 </script>
