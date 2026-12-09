@@ -260,7 +260,7 @@ public class WXController {
     }
 
     ////////////////////////////////////////////////////////////////////////////////////
-    //settingsにPatchでアクセスされたら、送られたidのレコードを更新する
+    //settingsにPutでアクセスされたら、送られたidのレコードを更新する
     //return:ResponseEntity<Long>
     //Notes:
     ////////////////////////////////////////////////////////////////////////////////////
@@ -285,7 +285,6 @@ public class WXController {
 
         //保存に成功したEntityのidを受け取ってブラウザに返す
         Long updatedId = repository.save(settingInfo).getId();
-
         return ResponseEntity.ok(updatedId);
     }
 }

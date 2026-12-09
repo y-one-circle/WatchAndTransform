@@ -26,8 +26,8 @@
     <option value="">-- 設定を選択 --</option>
   </select>
 </div>
-
-
+<p id="errorMessage" role = "status"></p>
+<br>
 <div>
   <label>Setting Name   ※100文字以内</label><br>
   <input id="settingName" size="80" placeholder="Setting Nameは未入力でもWXの実行ができます">
@@ -73,8 +73,23 @@
 
 
 <script>
+//////////////////////////////////////////////////////////////////////////
 //起動時：DBから設定情報を読み込んでプルダウンに追加
-window.onload = fetchSettingInfo;
+//////////////////////////////////////////////////////////////////////////
+window.onload = async function() {
+  //プルダウンの無効化
+  setControlsDisabled(true);
+
+  const fetchResult = await fetchSettingInfo();
+  //一覧取得に失敗すればアラート
+  if (!fetchResult) {
+    alert ("設定一覧の取得に失敗しました。画面を再読み込みしてください。");
+    return;
+  //取得に成功すればプルダウンの有効化
+  } else {
+    setControlsDisabled(false);
+  }
+}
 
 //////////////////////////////////////////////////////////////////////////
 //実行ボタン
@@ -118,8 +133,6 @@ async function execute() {
 //////////////////////////////////////////////////////////////////////////
 async function fetchSettingInfo() {
 
-  //プルダウン＋DB登録ボタン操作不可
-  setControlsDisabled(true);
   try {
     const res = await fetch("/api/wx/settings");
     if (!res.ok) {
@@ -138,15 +151,12 @@ async function fetchSettingInfo() {
         newOption.textContent = setting.settingName; // 表示文字
         select.appendChild(newOption);
       }
-      //成功したらtrueを返す
+      //成功したらerrorMessageを空にしてtrueを返す
+      document.getElementById("errorMessage").textContent = "";
       return true;
   } catch(err) {
-    alert(err.message);
     //失敗したらfalseを返す
     return false;
-  } finally {
-    //プルダウン＋DB登録ボタン操作可
-    setControlsDisabled(false);
   }
 }
 
@@ -154,6 +164,10 @@ async function fetchSettingInfo() {
 //////////////////////////////////////////////////////////////////////////
 //ユーザーが選んだ選択肢の情報をテキストフォームに入力する関数
 //////////////////////////////////////////////////////////////////////////
+
+//前回のapplySettingToFormのidを保持しておく変数。初期値は空文字
+let displayedId = "";
+
 async function applySettingToForm(id) {
 
   //プルダウン＋DB登録ボタン操作不可
@@ -168,8 +182,10 @@ async function applySettingToForm(id) {
     document.getElementById("returnCode").value = ""; 
     document.querySelector('input[name="suffixmode"][value="0"]').checked = true;
 
-  //プルダウン＋DB登録ボタン操作可
-  setControlsDisabled(false);
+    displayedId = "";
+
+    //プルダウン＋DB登録ボタン操作可
+    setControlsDisabled(false);
     return;
   }
 
@@ -182,21 +198,27 @@ async function applySettingToForm(id) {
     } else if (!res.ok) {
       const err = await res.json();
       throw new Error(err.message);
+    } else {
+        const setting = await res.json();
+        document.getElementById("settingName").value = setting.settingName || "";
+        document.getElementById("endfileFolderPath").value = setting.endfileFolderPath || "";
+        document.getElementById("txtFolderPath").value = setting.txtFolderPath || "";
+        document.getElementById("tempFolderPath").value = setting.tempFolderPath || "";
+        document.getElementById("returnCode").value = setting.returnCode || ""; 
+        if (setting.suffixMode) {
+          document.querySelector('input[name="suffixmode"][value="1"]').checked = true;
+        } else {
+          document.querySelector('input[name="suffixmode"][value="0"]').checked = true;
+        }
+        //成功したらdisplayedIdを更新する
+        displayedId = id;
     }
-      const setting = await res.json();
-      document.getElementById("settingName").value = setting.settingName || "";
-      document.getElementById("endfileFolderPath").value = setting.endfileFolderPath || "";
-      document.getElementById("txtFolderPath").value = setting.txtFolderPath || "";
-      document.getElementById("tempFolderPath").value = setting.tempFolderPath || "";
-      document.getElementById("returnCode").value = setting.returnCode || ""; 
-      if (setting.suffixMode) {
-        document.querySelector('input[name="suffixmode"][value="1"]').checked = true;
-      } else {
-        document.querySelector('input[name="suffixmode"][value="0"]').checked = true;
-      }
 
   } catch(err) {
-    alert(err.message);
+      //前の選択肢を自動で選ぶようにする
+      const select = document.getElementById("settingSelect");
+      select.value = String(displayedId);
+      alert(err.message);
   } finally {
   //プルダウン＋DB登録ボタン操作可
   setControlsDisabled(false);
@@ -205,12 +227,14 @@ async function applySettingToForm(id) {
 
 
 //////////////////////////////////////////////////////////////////////////
-//パス情報をDBに登録する関数
+//パス情報をDBに新規保存する関数
 //////////////////////////////////////////////////////////////////////////
 async function saveSettingInfo() {
 
-  //プルダウン＋DB登録ボタン操作不可
+  //プルダウン＋ボタン操作不可
   setControlsDisabled(true);
+
+  const select = document.getElementById("settingSelect");
 
 const body = {
   settingName: document.getElementById("settingName").value,
@@ -231,12 +255,20 @@ const body = {
     if (res.ok) {
       alert("DBに設定を保存しました");
 
-      await fetchSettingInfo()
+      const fetchResult = await fetchSettingInfo();
+      //新規保存に成功して一覧取得に失敗したら、idを未選択にして入力情報は残す
+      if (!fetchResult) {
+        select.value = "";
+        displayedId = "";
+        document.getElementById("errorMessage").textContent = 
+          "設定の保存は成功しましたが、設定一覧の取得に失敗しました。画面を再読み込みしてください。";
+          return;
+      }
 
       //保存した選択肢を自動で選ぶようにする
       const saveRes = await res.json();
-      const select = document.getElementById("settingSelect");
       select.value = String(saveRes);
+      displayedId = select.value;
     } else {
       const message = await res.json();
       alert(message.message);
@@ -244,7 +276,7 @@ const body = {
   } catch(e) {
     alert("DBへの設定の保存に失敗しました");    
   } finally {
-    //プルダウン＋DB登録ボタン操作可
+    //プルダウン＋ボタン操作可
     setControlsDisabled(false);
   }
 }
@@ -273,10 +305,19 @@ async function deleteSettingInfo() {
     if(res.ok) {
       alert("設定を削除しました");
       
-      const fetchResult = await fetchSettingInfo()
+      const fetchResult = await fetchSettingInfo();
+      //削除に成功して一覧取得に失敗したら、未選択にして入力情報を消す
       if (!fetchResult) {
-        alert("設定の削除は完了しましたが、設定一覧の取得に失敗しました。画面を再読み込みしてください。");
-        return;
+        select.value = "";
+        await applySettingToForm("");
+        //削除に成功したoptionは削除する
+        const option = select.querySelector(`option[value="${id}"]`);
+        if(option) {
+          option.remove();
+        }
+        document.getElementById("errorMessage").textContent = 
+          "設定の削除は成功しましたが、設定一覧の取得に失敗しました。画面を再読み込みしてください。";
+          return;
       }
 
       //デフォルト選択肢を自動で選ぶようにする
@@ -296,17 +337,26 @@ async function deleteSettingInfo() {
 }
 
 //////////////////////////////////////////////////////////////////////////
-//パス情報を更新する関数
+//パス情報を上書きする関数
 //////////////////////////////////////////////////////////////////////////
 async function updateSettingInfo() {
 
-  //更新確認ダイアログ
-  const confirmResult = window.confirm("本当に更新しますか？");
+  //上書き確認ダイアログ
+  const confirmResult = window.confirm("本当に上書きしますか？");
   if (!confirmResult) {
     return;
   }
   //プルダウン＋DB登録ボタン操作不可
   setControlsDisabled(true);
+
+  const body = {
+  settingName: document.getElementById("settingName").value,
+  endfileFolderPath: document.getElementById("endfileFolderPath").value,
+  txtFolderPath: document.getElementById("txtFolderPath").value,
+  tempFolderPath: document.getElementById("tempFolderPath").value,
+  returnCode: document.getElementById("returnCode").value,
+  suffixMode: document.querySelector('input[name="suffixmode"]:checked').value=== "1"
+};
 
   const select = document.getElementById("settingSelect");
   const id = select.value;
@@ -314,11 +364,36 @@ async function updateSettingInfo() {
   try {
     const res = await fetch("/api/wx/settings/" + id,{
       method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
     });
 
+  if (res.ok) {
+      alert("DBに設定を上書きしました");
+
+      const fetchResult = await fetchSettingInfo();
+      //上書きに成功して一覧取得に失敗したら、idを未選択にして入力情報は残す
+      if (!fetchResult) {
+        select.value = "";
+        displayedId = "";
+        document.getElementById("errorMessage").textContent = 
+          "設定の上書きは成功しましたが、設定一覧の取得に失敗しました。画面を再読み込みしてください。";
+          return;
+      }
+
+      //保存した選択肢を自動で選ぶようにする
+      const updateRes = await res.json();
+      select.value = String(updateRes);
+    //404だったら本文をとりあえずにエラー表示
+    } else if (res.status === 404) {
+        alert("指定したIDがDBに登録されていません");
+    } else {
+      const message = await res.json();
+      alert(message.message);
+    }
 
   } catch(err) {
-
+      alert(err.message);
   } finally {
   //プルダウン＋DB登録ボタン操作可
   setControlsDisabled(false);
@@ -343,6 +418,14 @@ function setControlsDisabled(disabled) {
       deleteButton.disabled = true;
     } else {
       deleteButton.disabled = false;
+    }
+  //上書きボタン
+  const updateButton = document.getElementById("updateButton");
+    //処理中または未選択なら上書きボタンは無効
+    if (disabled || select.value === "") {
+      updateButton.disabled = true;
+    } else {
+      updateButton.disabled = false;
     }
 }
 
