@@ -1,5 +1,6 @@
 package io.github.yonecircle.watchtransform;
 
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
@@ -84,7 +85,7 @@ public class WXController {
     @PostMapping("/api/wx/execute")
     @ResponseBody
     public ResponseEntity<Void> execute(@RequestBody WXExecuteRequest dto) {
-
+        
         //nullまたは空チェック
         wxExecuteRequestValidator.validateNotNullOrEmpty(dto);
 
@@ -96,19 +97,22 @@ public class WXController {
         System.out.println("returnCode        = " + dto.getReturnCode());
         System.out.println("suffixMode        = " + dto.getSuffixMode());
 
-        Path endFileDir    = Paths.get(dto.getEndfileFolderPath());
-        Path resultFileDir = Paths.get(dto.getTxtFolderPath());
-        Path tempFileDir   = Paths.get(dto.getTempFolderPath());
+        try {
+            Path endFileDir    = Paths.get(dto.getEndfileFolderPath());
+            Path resultFileDir = Paths.get(dto.getTxtFolderPath());
+            Path tempFileDir   = Paths.get(dto.getTempFolderPath());
 
-        //watchAndTransformを呼ぶだけで即returnする（@Asyncで別スレッド実行）
-        serviceProcess.watchAndTransform(
-            endFileDir,
-            resultFileDir,
-            tempFileDir,
-            dto.getReturnCode(),
-            dto.getSuffixMode());
-
-        return ResponseEntity.ok().build();
+            //watchAndTransformを呼ぶだけで即returnする（@Asyncで別スレッド実行）
+            serviceProcess.watchAndTransform(
+                endFileDir,
+                resultFileDir,
+                tempFileDir,
+                dto.getReturnCode(),
+                dto.getSuffixMode());
+                return ResponseEntity.ok().build();
+        } catch(InvalidPathException invalidPatgEx) {
+            throw new ValidationException("入力されたパスがご使用のOSに対して不正です");
+        }
     }
 
     ////////////////////////////////////////////////////////////////////////////////////

@@ -27,7 +27,7 @@ public class GlobalExceptionHandler {
         StatusResponse res = new StatusResponse();
         res.setStatus(WXStatus.SYSTEM_ERROR);
         res.setMessage(systemEx.getMessage());
-
+        //500 Internal Server Errorを返す
         return ResponseEntity.internalServerError().body(res);
     }
 }

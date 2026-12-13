@@ -29,10 +29,11 @@ public class Watcher {
     ///////////////////////////////////////////////////////////////////////////////////////
     public Path watcher(Path watchTargetPath) throws SystemException {
     System.out.println("[Watcher] start watching: " + watchTargetPath);//デバッグ
+    
+    //ファイル監視のためのOSのリソース確保に失敗する可能性あり
+    try (WatchService watcher = FileSystems.getDefault().newWatchService()) {
+        
 
-    try {
-        //↓ファイル監視のためのOSのリソース確保に失敗する可能性あり
-        WatchService watcher = FileSystems.getDefault().newWatchService();
             watchTargetPath.register(watcher, ENTRY_CREATE); //作成に対して監視
         while (true) {
         System.out.println("[Watcher] waiting for event...");//デバッグ
@@ -54,12 +55,22 @@ public class Watcher {
                 return watchTargetPath.resolve(fileName);
             }
         }
-        key.reset();
+        //監視を継続できない時はSystemExceptionを投げる
+        boolean reserResult = key.reset();
+        if (!reserResult) {
+            throw new SystemException("監視を継続できませんでした");
+        }
     }
     } catch (IOException e) {
         throw new SystemException("endファイル監視に失敗しました", e);
+
     } catch (InterruptedException e) {
-        throw new StoppedException("endファイル監視を停止しました");
+        Throwable[] suppressedExs = e.getSuppressed();
+        if (suppressedExs.length > 0) {
+            throw new SystemException("監視サービスのリソース解放に失敗しました", suppressedExs[0]);
+        } else {
+            throw new StoppedException("endファイル監視を停止しました");
+        }
     }
 }
 }
